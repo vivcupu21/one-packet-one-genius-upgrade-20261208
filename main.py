@@ -20,32 +20,51 @@ SENTENCE = (
 MAX_CHARS = 180
 
 
+def validate(text):
+    """Return an error string if the text breaks the bounty gate, else None."""
+    if not text:
+        return "error: empty sentence"
+    if len(text) > MAX_CHARS:
+        return "error: sentence is %d chars, over the 180 limit" % len(text)
+    if "\n" in text or "\r" in text:
+        return "error: entry must be exactly one line"
+    if text.count(".") != 1 or not text.endswith("."):
+        return "error: entry must be exactly one sentence"
+    return None
+
+
+def resolve_out_dir():
+    """First writable output directory: $MAKEFUN_OUTPUT_DIR, /output, ./output."""
+    candidates = []
+    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if env_dir:
+        candidates.append(env_dir)
+    candidates.append("/output")
+    candidates.append(os.path.join(os.getcwd(), "output"))
+    for candidate in candidates:
+        try:
+            os.makedirs(candidate, exist_ok=True)
+            probe = os.path.join(candidate, ".makefun-write-test")
+            with open(probe, "w", encoding="utf-8") as f:
+                f.write("ok")
+            os.remove(probe)
+            return candidate
+        except OSError:
+            continue
+    return candidates[-1]
+
+
 def main():
     text = SENTENCE.strip()
-    if not text:
-        print("error: empty sentence", file=sys.stderr)
-        return 1
-    if len(text) > MAX_CHARS:
-        print("error: sentence is %d chars, over the 180 limit" % len(text),
-              file=sys.stderr)
-        return 1
-    if text.count(".") != 1 or not text.endswith("."):
-        print("error: entry must be exactly one sentence", file=sys.stderr)
+    err = validate(text)
+    if err:
+        print(err, file=sys.stderr)
         return 1
 
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    try:
-        os.makedirs(out_dir, exist_ok=True)
-        out_path = os.path.join(out_dir, "entry.txt")
-        with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
-    except OSError:
-        # Fall back to a writable directory (local testing).
-        out_dir = os.path.join(os.getcwd(), "output")
-        os.makedirs(out_dir, exist_ok=True)
-        out_path = os.path.join(out_dir, "entry.txt")
-        with open(out_path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
+    out_dir = resolve_out_dir()
+    out_path = os.path.join(out_dir, "entry.txt")
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
 
     print("wrote %s (%d chars)" % (out_path, len(text)))
     return 0
